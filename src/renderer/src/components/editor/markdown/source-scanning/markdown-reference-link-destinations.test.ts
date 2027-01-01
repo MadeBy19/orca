@@ -36,6 +36,19 @@ it('does not pair a stray [ from an earlier paragraph with a later ](', () => {
   )
 })
 
+it('keeps a bracketed path when the link text holds a code-span bracket', () => {
+  const source = '[Page `]`](app/users/[id]/page.tsx) and [id]\n\n[id]: /guide/ids'
+  expect(normalizeMarkdownReferenceLinks(source)).toBe(
+    '[Page `]`](app/users/[id]/page.tsx) and [id](/guide/ids)\n\n'
+  )
+})
+
+it('skips stray closing brackets without scanning back over the paragraph', () => {
+  const brackets = ']'.repeat(32_000)
+  const source = `${brackets} [id]\n\n[id]: /guide/ids`
+  expect(normalizeMarkdownReferenceLinks(source)).toBe(`${brackets} [id](/guide/ids)\n\n`)
+})
+
 it('still expands references after a link whose target does not close', () => {
   const source = '[Page](app/users and [id]\n\n[id]: /guide/ids'
   expect(normalizeMarkdownReferenceLinks(source)).toBe('[Page](app/users and [id](/guide/ids)\n\n')

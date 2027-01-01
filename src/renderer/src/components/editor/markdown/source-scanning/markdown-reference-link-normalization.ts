@@ -231,40 +231,20 @@ function formatInlineReferenceLink(text: string, definition: ReferenceLinkDefini
   return `[${text}](${escapedUrl} "${escapedTitle}")`
 }
 
-// A `](` closes a link only after an unescaped `[` in the same paragraph; otherwise it is text.
-function hasLinkOpener(markdown: string, closeIndex: number): boolean {
-  let depth = 0
-  for (let index = closeIndex - 1; index >= 0; index -= 1) {
+function isBlankLineAt(markdown: string, lineStart: number): boolean {
+  for (let index = lineStart; index < markdown.length; index += 1) {
     const char = markdown[index]
-    if (char === '\n' && isAfterBlankLine(markdown, index)) {
+    if (char === '\n') {
+      return true
+    }
+    if (char !== ' ' && char !== '\t' && char !== '\r') {
       return false
     }
-    if ((char !== '[' && char !== ']') || isEscaped(markdown, index)) {
-      continue
-    }
-    if (char === ']') {
-      depth += 1
-    } else if (depth === 0) {
-      return true
-    } else {
-      depth -= 1
-    }
   }
-  return false
-}
-
-function isAfterBlankLine(markdown: string, newlineIndex: number): boolean {
-  let index = newlineIndex - 1
-  while (index >= 0 && (markdown[index] === ' ' || markdown[index] === '\t')) {
-    index -= 1
-  }
-  return index < 0 || markdown[index] === '\n'
+  return true
 }
 
 function findLinkTargetEnd(markdown: string, index: number): number | null {
-  if (markdown[index] === ']' && !hasLinkOpener(markdown, index)) {
-    return null
-  }
   LINK_TARGET_PATTERN.lastIndex = index
   return LINK_TARGET_PATTERN.test(markdown) ? LINK_TARGET_PATTERN.lastIndex : null
 }
@@ -288,13 +268,29 @@ function replaceReferenceLinks(
     ))
   // Backticks and reference labels before this offset belong to inline HTML or a link target and are literal.
   let literalBacktickEnd = 0
+  // Unclosed `[` in the current paragraph; `](` closes a link only after one.
+  let openBracketCount = 0
 
   while (index < markdown.length) {
     const char = markdown[index]
     const insideFence = isInsideFence(index)
     const canStartInline = !insideFence && index >= literalBacktickEnd
-    if (canStartInline && (char === '<' || char === ']') && !isEscaped(markdown, index)) {
+    if (canStartInline && char === '<' && !isEscaped(markdown, index)) {
       literalBacktickEnd = findInlineHtmlEnd(index) ?? findLinkTargetEnd(markdown, index) ?? index
+    } else if (
+      canStartInline &&
+      char === ']' &&
+      !isEscaped(markdown, index) &&
+      openBracketCount > 0
+    ) {
+      const targetEnd = findLinkTargetEnd(markdown, index)
+      if (targetEnd === null) {
+        openBracketCount -= 1
+      } else {
+        // The link text is closed, so brackets inside it cannot open another target.
+        openBracketCount = 0
+        literalBacktickEnd = targetEnd
+      }
     }
     if (canStartInline && char === '`') {
       const spanEnd = codeSpans.findSpanEnd(index) ?? skipMarkdownBacktickRun(markdown, index)
@@ -303,11 +299,15 @@ function replaceReferenceLinks(
       continue
     }
     if (!canStartInline || char !== '[' || isEscaped(markdown, index)) {
+      if (char === '\n' && isBlankLineAt(markdown, index + 1)) {
+        openBracketCount = 0
+      }
       result += markdown[index]
       index += 1
       continue
     }
 
+    openBracketCount += 1
     const closingTextIndex = findClosingBracket(markdown, index + 1)
     if (closingTextIndex === -1) {
       result += markdown[index]
@@ -331,6 +331,7 @@ function replaceReferenceLinks(
         const definition = definitions.get(label)
         if (definition) {
           inlinedLabels?.add(label)
+          openBracketCount -= 1
           result += formatInlineReferenceLink(text, definition)
           index = closingLabelIndex + 1
           continue
@@ -344,6 +345,7 @@ function replaceReferenceLinks(
         !isLeadingTableCellCheckboxMarker(markdown, index, closingTextIndex, getTableRowStarts)
       ) {
         inlinedLabels?.add(label)
+        openBracketCount -= 1
         result += formatInlineReferenceLink(text, definition)
         index = closingTextIndex + 1
         continue
