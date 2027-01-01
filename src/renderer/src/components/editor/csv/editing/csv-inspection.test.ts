@@ -70,6 +70,14 @@ it('sorts formatted three-decimal fullwidth-minus amounts by value', () => {
   expect(csvInspectionRows(rows, '', { column: 0, direction: 'descending' })).toEqual([1, 2, 3])
 })
 
+it('sorts fullwidth-minus mantissas with a trailing or leading dot by value', () => {
+  // Why: `－1.` and `－.5e2` match PLAIN_NUMBER with ASCII minus and must normalise the same way.
+  const rows = [['amount'], ['－1.'], ['－2.'], ['0']]
+  expect(csvInspectionRows(rows, '', { column: 0, direction: 'ascending' })).toEqual([2, 1, 3])
+  const exponent = [['amount'], ['－.5e2'], ['－.25e2'], ['－1e1']]
+  expect(csvInspectionRows(exponent, '', { column: 0, direction: 'ascending' })).toEqual([1, 2, 3])
+})
+
 it('sorts scientific notation with a fullwidth minus sign by value', () => {
   // Why: `－1e2` used to miss both AMOUNT and the plain-number parser, keeping text order.
   const rows = [['amount'], ['－1e2'], ['－2e2'], ['－1.5e1'], ['3e1']]

@@ -45,8 +45,9 @@ function csvAmount(cell: string): {
   groupedDecimalPoint?: boolean
 } {
   // Skips the slower AMOUNT pattern for ordinary numbers, including written scientific
-  // notation, and normalises their sign the same way AMOUNT does.
-  const plain = /^([-+−－]?)(\d+(?:\.\d+)?(?:e[-+]?\d+)?)$/i.exec(cell)
+  // notation, using the same mantissa grammar as PLAIN_NUMBER, and normalises their sign
+  // the same way AMOUNT does.
+  const plain = /^([-+−－]?)((?:\d+(?:\.\d*)?|\.\d+)(?:e[-+]?\d+)?)$/i.exec(cell)
   if (plain) {
     const sign = plain[1]
     return { text: `${sign && sign !== '+' ? '-' : ''}${plain[2]!}`, unit: '' }
