@@ -37,6 +37,8 @@ export type RichMarkdownAnnotationTarget = RichMarkdownComposerState & {
   body?: string
   /** That text was being typed when the view left, so the box takes the keyboard back. */
   inUse?: boolean
+  /** Stable identity preserved across line-range remaps so the composer keeps its live draft. */
+  draftId?: number
 }
 
 export function clampRichMarkdownAnnotationTarget(

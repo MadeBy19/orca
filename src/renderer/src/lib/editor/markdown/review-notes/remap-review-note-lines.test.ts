@@ -74,4 +74,15 @@ describe('remapReviewNoteLineRange', () => {
     const range = { startLine: 6, lineNumber: 7 }
     expect(remapReviewNoteLineRange(BASE_DOC, BASE_DOC, range)).toBe(range)
   })
+
+  it('remaps the nearest matching passage when lines change both above and below it', () => {
+    const updatedDoc = ['## Intro', '- Overview', '', BASE_DOC, '', '## Footer'].join('\n')
+
+    expect(
+      remapReviewNoteLineRange(BASE_DOC, updatedDoc, {
+        startLine: 6,
+        lineNumber: 7
+      })
+    ).toEqual({ startLine: 9, lineNumber: 10 })
+  })
 })

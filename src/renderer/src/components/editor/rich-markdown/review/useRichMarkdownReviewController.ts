@@ -65,7 +65,9 @@ export function useRichMarkdownReviewController({
   const [annotationPopover, setAnnotationPopover, annotationOwnerRef] =
     useOwnedDiffCommentTarget<RichMarkdownAnnotationTarget>(worktreeId, noteSource)
   const annotationPopoverRef = useRef<RichMarkdownAnnotationTarget | null>(null)
+  const draftIdRef = useRef(0)
   const previousReviewContentRef = useRef(markdownReviewContent)
+  const previousSourceLineOffsetRef = useRef(markdownSourceLineOffset)
   const canAnnotateRichMarkdownRef = useRef(false)
   const markdownCommentsRef = useRef<DiffComment[]>([])
   const markdownSourceLineOffsetRef = useRef(markdownSourceLineOffset)
@@ -135,12 +137,13 @@ export function useRichMarkdownReviewController({
 
   const showAnnotationPopover = useCallback(
     (editor: Editor | null, target: RichMarkdownAnnotationTarget): void => {
-      highlightActiveAnnotation(editor, target)
+      const stamped = target.draftId !== undefined ? target : { ...target, draftId: ++draftIdRef.current }
+      highlightActiveAnnotation(editor, stamped)
       // Claim the draft before setState so same-tick chords/repeats cannot remount it and discard typing.
-      annotationPopoverRef.current = target
+      annotationPopoverRef.current = stamped
       // Why: opening a draft should reserve the notes rail immediately; saved notes stay visible.
       setReviewRailOpen(true)
-      setAnnotationPopover(target)
+      setAnnotationPopover(stamped)
       setAnnotationTarget(null)
     },
     [setAnnotationPopover, setReviewRailOpen]
@@ -224,7 +227,7 @@ export function useRichMarkdownReviewController({
       if (
         !submittedEditor ||
         submittedEditor.isDestroyed ||
-        annotationPopoverRef.current !== annotationPopover
+        annotationPopoverRef.current?.draftId !== annotationPopover.draftId
       ) {
         return
       }
@@ -303,21 +306,33 @@ export function useRichMarkdownReviewController({
 
   useEffect(() => {
     const previousContent = previousReviewContentRef.current
+    const previousOffset = previousSourceLineOffsetRef.current
     previousReviewContentRef.current = markdownReviewContent
-    if (previousContent === markdownReviewContent) {
+    previousSourceLineOffsetRef.current = markdownSourceLineOffset
+    if (previousContent === markdownReviewContent && previousOffset === markdownSourceLineOffset) {
       return
     }
     setAnnotationPopover((current) => {
       if (!current) {
         return current
       }
-      const next = remapReviewNoteLineRange(previousContent, markdownReviewContent, current)
-      if (next.startLine === current.startLine && next.lineNumber === current.lineNumber) {
+      const docRange = {
+        startLine: current.startLine === undefined ? undefined : current.startLine + previousOffset,
+        lineNumber: current.lineNumber + previousOffset
+      }
+      const nextDocRange = remapReviewNoteLineRange(previousContent, markdownReviewContent, docRange)
+      const nextStartLine =
+        nextDocRange.startLine === undefined
+          ? undefined
+          : Math.max(1, nextDocRange.startLine - markdownSourceLineOffset)
+      const nextLineNumber = Math.max(1, nextDocRange.lineNumber - markdownSourceLineOffset)
+      const normalizedStartLine = nextStartLine === nextLineNumber ? undefined : nextStartLine
+      if (normalizedStartLine === current.startLine && nextLineNumber === current.lineNumber) {
         return current
       }
-      return { ...current, startLine: next.startLine, lineNumber: next.lineNumber }
+      return { ...current, startLine: normalizedStartLine, lineNumber: nextLineNumber }
     })
-  }, [markdownReviewContent, setAnnotationPopover])
+  }, [markdownReviewContent, markdownSourceLineOffset, setAnnotationPopover])
 
   useEffect(() => {
     if (canAnnotateRichMarkdown) {

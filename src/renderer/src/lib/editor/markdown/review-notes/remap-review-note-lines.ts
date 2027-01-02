@@ -56,5 +56,60 @@ export function remapReviewNoteLineRange(
     }
   }
 
+  // Edits occurred both above and below the note: relocate the exact passage
+  // inside the changed middle window, scoring by matching surrounding context
+  // and breaking ties by proximity to the expected line.
+  const prevStartIdx = Math.max(0, start - 1)
+  const prevEndIdx = Math.min(prevLines.length, end)
+  const sliceLen = prevEndIdx - prevStartIdx
+  const searchEnd = nextLines.length - suffix - sliceLen
+  if (sliceLen > 0 && prefix <= searchEnd) {
+    let bestStartIdx = -1
+    let bestContext = -1
+    let bestDistance = Infinity
+    for (let i = prefix; i <= searchEnd; i++) {
+      let matches = true
+      for (let j = 0; j < sliceLen; j++) {
+        if (nextLines[i + j] !== prevLines[prevStartIdx + j]) {
+          matches = false
+          break
+        }
+      }
+      if (matches) {
+        let context = 0
+        for (let k = 1; k <= 3; k++) {
+          if (
+            prevStartIdx - k >= 0 &&
+            i - k >= 0 &&
+            nextLines[i - k] === prevLines[prevStartIdx - k]
+          ) {
+            context++
+          }
+          if (
+            prevEndIdx + k - 1 < prevLines.length &&
+            i + sliceLen + k - 1 < nextLines.length &&
+            nextLines[i + sliceLen + k - 1] === prevLines[prevEndIdx + k - 1]
+          ) {
+            context++
+          }
+        }
+        const distance = Math.abs(i - prevStartIdx)
+        if (context > bestContext || (context === bestContext && distance < bestDistance)) {
+          bestContext = context
+          bestDistance = distance
+          bestStartIdx = i
+        }
+      }
+    }
+    if (bestStartIdx !== -1) {
+      const nextStartLine = bestStartIdx + 1
+      const nextLineNumber = bestStartIdx + sliceLen
+      if (range.startLine === undefined || nextStartLine === nextLineNumber) {
+        return { lineNumber: nextLineNumber }
+      }
+      return { startLine: nextStartLine, lineNumber: nextLineNumber }
+    }
+  }
+
   return range
 }

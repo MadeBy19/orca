@@ -54,6 +54,8 @@ export type MarkdownCommentPopoverState = Omit<
   body?: string
   /** That text was being typed when the view left, so the box takes the keyboard back. */
   inUse?: boolean
+  /** Stable identity preserved across line-range remaps so the composer keeps its live draft. */
+  draftId?: number
   onBodyChange?: (body: string) => void
 }
 
@@ -69,15 +71,30 @@ function useMarkdownCommentTarget(
 ) {
   const { viewStateKey, mountedEditor, editorContainerRef, worktreeId, noteSource } = params
   const target = useOwnedDiffCommentTarget<MarkdownCommentPopoverState>(worktreeId, noteSource)
-  const [popover, show, ownerRef] = target
+  const [popover, rawShow, ownerRef] = target
+  const draftIdRef = useRef(0)
+  const show: Dispatch<SetStateAction<MarkdownCommentPopoverState | null>> = useCallback(
+    (action) => {
+      rawShow((prev) => {
+        const next = typeof action === 'function' ? action(prev) : action
+        if (!next) {
+          return null
+        }
+        if (prev && next.draftId !== undefined && next.draftId === prev.draftId) {
+          return next
+        }
+        return { ...next, draftId: next.draftId ?? ++draftIdRef.current }
+      })
+    },
+    [rawShow]
+  )
   const bodyRef = useRef('')
   const savingRef = useRef(0)
   const inUseRef = useNoteBoxInUseRef(editorContainerRef)
   const initialBody = useEffectEvent(() => popover?.body ?? '')
-  const startLine = popover?.startLine ?? popover?.lineNumber
   useEffect(() => {
     bodyRef.current = initialBody()
-  }, [popover?.lineNumber, startLine])
+  }, [popover?.draftId])
   const keepNote = useEffectEvent(() => {
     const captured = ownerRef.current
     if (popover && captured && !savingRef.current && bodyRef.current.trim()) {

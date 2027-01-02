@@ -55,7 +55,7 @@ export function RichMarkdownAnnotationOverlay({
       ) : null}
       {popover ? (
         <DiffCommentPopover
-          key={`${popover.startLine ?? popover.lineNumber}:${popover.lineNumber}`}
+          key={popover.draftId ?? `${popover.startLine ?? popover.lineNumber}:${popover.lineNumber}`}
           lineNumber={popover.lineNumber + markdownSourceLineOffset}
           startLine={
             popover.startLine === undefined
