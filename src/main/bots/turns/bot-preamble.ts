@@ -48,6 +48,7 @@ import {
 } from '#shared/bots/access/bot-own-names'
 import { windowsSandboxCliEscalationRule } from '../../../shared/cli/windows-sandbox-cli-escalation'
 import { BOT_ORCA_CLI, botOrcaCliCommand, type BotSessionPlace } from './bot-orca-cli-command'
+import { readBotSoul } from './bot-soul-includes'
 
 // Bounded to the notes: a checkout left under memory/ made a recursive grep crawl for an hour.
 // Windows resolves `find` to find.exe, so grep prunes there instead.
@@ -333,7 +334,7 @@ export async function readBotHomeFiles(
   folder: string
 ): Promise<BotHomeFiles> {
   const [soul, memory] = await Promise.all([
-    fs.readText(join(folder, 'SOUL.md')),
+    readBotSoul(fs, folder),
     fs.readText(join(folder, 'MEMORY.md'))
   ])
   return { soul, memory }
